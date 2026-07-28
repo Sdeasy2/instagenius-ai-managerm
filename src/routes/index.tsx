@@ -1,39 +1,35 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { BlinkClientBoundary } from '@/components/BlinkClientBoundary'
 import { useAuth } from '@/hooks/useAuth'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useEffect } from 'react'
 
 function LandingPage() {
   const { isLoading, user, login } = useAuth()
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    if (user && !isLoading) {
-      navigate({ to: '/dashboard', replace: true })
-    }
-  }, [user, isLoading, navigate])
 
   if (isLoading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-background">
+      <div className="flex min-h-dvh items-center justify-center">
         <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
       </div>
     )
   }
 
   if (user) {
-    return null
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+      </div>
+    )
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center bg-background">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
       <div className="space-y-4">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-orange-500 shadow-lg shadow-rose-500/20">
           <Sparkles className="h-8 w-8 text-primary-foreground" />
         </div>
-        <h1 className="text-4xl font-bold tracking-tight font-[Lora] text-foreground">InstaGenius</h1>
+        <h1 className="text-4xl font-bold tracking-tight font-[Lora]">InstaGenius</h1>
         <p className="max-w-md text-muted-foreground text-lg">
           AI-powered Instagram manager. Generate posts, analyze performance, and engage your audience — all in one place.
         </p>
@@ -54,7 +50,7 @@ export const Route = createFileRoute('/')({
   }),
   component: () => (
     <BlinkClientBoundary fallback={
-      <div className="flex min-h-dvh items-center justify-center bg-background">
+      <div className="flex min-h-dvh items-center justify-center">
         <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
       </div>
     }>

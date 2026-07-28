@@ -60,7 +60,7 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: 'stylesheet', href: indexCss },
-      { rel: 'icon', href: '/favicon.png?v=1785249604481' },
+      { rel: 'icon', href: '/favicon.png?v=1784976012661' },
     ],
   }),
   shellComponent: RootDocument,
