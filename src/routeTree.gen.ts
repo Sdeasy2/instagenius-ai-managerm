@@ -12,6 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppEngagementRouteImport } from './routes/_app/engagement'
+import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppContentRouteImport } from './routes/_app/content'
+import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -27,27 +30,58 @@ const AppEngagementRoute = AppEngagementRouteImport.update({
   path: '/engagement',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppContentRoute = AppContentRouteImport.update({
+  id: '/content',
+  path: '/content',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/analytics': typeof AppAnalyticsRoute
+  '/content': typeof AppContentRoute
+  '/dashboard': typeof AppDashboardRoute
   '/engagement': typeof AppEngagementRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/analytics': typeof AppAnalyticsRoute
+  '/content': typeof AppContentRoute
+  '/dashboard': typeof AppDashboardRoute
   '/engagement': typeof AppEngagementRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/content': typeof AppContentRoute
+  '/_app/dashboard': typeof AppDashboardRoute
   '/_app/engagement': typeof AppEngagementRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/engagement'
+  fullPaths: '/' | '/analytics' | '/content' | '/dashboard' | '/engagement'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/engagement'
-  id: '__root__' | '/' | '/_app' | '/_app/engagement'
+  to: '/' | '/analytics' | '/content' | '/dashboard' | '/engagement'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/_app/analytics'
+    | '/_app/content'
+    | '/_app/dashboard'
+    | '/_app/engagement'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -78,14 +112,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEngagementRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/content': {
+      id: '/_app/content'
+      path: '/content'
+      fullPath: '/content'
+      preLoaderRoute: typeof AppContentRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/analytics': {
+      id: '/_app/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
+  AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppContentRoute: typeof AppContentRoute
+  AppDashboardRoute: typeof AppDashboardRoute
   AppEngagementRoute: typeof AppEngagementRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAnalyticsRoute: AppAnalyticsRoute,
+  AppContentRoute: AppContentRoute,
+  AppDashboardRoute: AppDashboardRoute,
   AppEngagementRoute: AppEngagementRoute,
 }
 
