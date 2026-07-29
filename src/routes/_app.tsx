@@ -21,7 +21,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 const SIDEBAR_KEY = 'instagenius_sidebar'
 
 const NAV_ITEMS = [
-  { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/content', icon: Sparkles, label: 'Content Studio' },
   { href: '/analytics', icon: BarChart3, label: 'Analytics' },
   { href: '/engagement', icon: MessageCircle, label: 'Engagement' },
