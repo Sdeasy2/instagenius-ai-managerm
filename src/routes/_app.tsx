@@ -1,6 +1,5 @@
 import { Outlet, createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { useAuth } from '@/hooks/useAuth'
-import { blink } from '@/blink/client'
 import { BlinkClientBoundary } from '@/components/BlinkClientBoundary'
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
@@ -54,20 +53,58 @@ function AuthGate() {
     if (typeof window === 'undefined') return false
     return localStorage.getItem(SIDEBAR_KEY) === 'true'
   })
-  const [igStatus, setIgStatus] = useState<'loading' | 'connected' | 'disconnected'>('disconnected')
+  const [igStatus, setIgStatus] = useState<'loading' | 'connected' | 'disconnected' | 'unavailable'>('loading')
+  const [igUsername, setIgUsername] = useState('')
+  const [igNotice, setIgNotice] = useState(() => (
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('instagram') === 'error'
+      ? 'Instagram authorization failed. Check your account and try again.'
+      : ''
+  ))
   const routerState = useRouterState()
 
   useEffect(() => {
     if (!user) return
-    blink.connectors.status('composio_instagram' as any).then((s) => {
-      setIgStatus(s.data.connected ? 'connected' : 'disconnected')
-    }).catch(() => setIgStatus('disconnected'))
+
+    let active = true
+    fetch('/api/instagram/status', { cache: 'no-store' })
+      .then(async (response) => {
+        const status = await response.json()
+        if (!response.ok) throw new Error(status.error || 'Could not check Instagram connection')
+        return status
+      })
+      .then((status) => {
+        if (!active) return
+        if (!status.configured) {
+          setIgStatus('unavailable')
+          return
+        }
+        setIgStatus(status.connected ? 'connected' : 'disconnected')
+        setIgUsername(status.profile?.username || '')
+      })
+      .catch(() => {
+        if (active) setIgStatus('unavailable')
+      })
+
+    return () => {
+      active = false
+    }
   }, [user])
 
   const connectIg = () => {
-    // Open Instagram OAuth connection — user connects in project settings
-    const url = `https://blink.new/projects/insta-ai-manager-aqwed9h7/settings/integrations`
-    window.open(url, '_blank')
+    setIgNotice('')
+    window.location.assign('/api/instagram/auth')
+  }
+
+  const disconnectIg = async () => {
+    try {
+      const response = await fetch('/api/instagram/disconnect', { method: 'POST' })
+      if (!response.ok) throw new Error('Instagram could not be disconnected')
+      setIgStatus('disconnected')
+      setIgUsername('')
+      setIgNotice('')
+    } catch (error) {
+      setIgNotice(error instanceof Error ? error.message : 'Instagram could not be disconnected')
+    }
   }
 
   const toggleCollapsed = () => {
@@ -206,27 +243,41 @@ function AuthGate() {
       {/* Main content */}
       <main className="flex-1 min-w-0 overflow-y-auto bg-background">
         {/* Instagram connection banner */}
-        {igStatus === 'disconnected' && (
+        {(igStatus === 'disconnected' || igStatus === 'unavailable') && (
           <div className="flex items-center gap-3 px-6 py-2.5 bg-amber-500/10 border-b border-amber-500/20">
             <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />
             <p className="text-xs text-amber-600 dark:text-amber-400 flex-1">
-              Connect your Instagram account to unlock real data, auto-publishing, and engagement features.
+              {igNotice || (igStatus === 'unavailable'
+                ? 'Instagram connection is not configured for this deployment yet.'
+                : 'Connect your Instagram account to unlock real data, publishing, and engagement features.')}
             </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={connectIg}
-              className="h-7 text-xs gap-1.5 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-            >
-              <ExternalLink className="h-3 w-3" />
-              Connect Instagram
-            </Button>
+            {igStatus === 'disconnected' && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={connectIg}
+                className="h-7 text-xs gap-1.5 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Connect Instagram
+              </Button>
+            )}
           </div>
         )}
         {igStatus === 'connected' && (
           <div className="flex items-center gap-2 px-6 py-2 bg-emerald-500/10 border-b border-emerald-500/20">
             <Camera className="h-4 w-4 text-emerald-500" />
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">Instagram connected</p>
+            <p className="text-xs text-emerald-600 dark:text-emerald-400">
+              Instagram connected{igUsername ? ` as @${igUsername}` : ''}
+            </p>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={disconnectIg}
+              className="ml-auto h-7 text-xs text-emerald-700 dark:text-emerald-300"
+            >
+              Disconnect
+            </Button>
           </div>
         )}
         <div className="p-6 lg:p-8">

@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { blink } from '@/blink/client'
 
 export interface InstagramProfile {
   username: string
@@ -46,7 +45,22 @@ export interface InstagramConversation {
   lastMessage: string
 }
 
-const INSTAGRAM_PROVIDER = 'composio_instagram' as any
+async function instagramRequest<T = Record<string, unknown>>(
+  path: string,
+  params: Record<string, unknown> = {},
+  httpMethod: 'GET' | 'POST' = 'GET'
+): Promise<T> {
+  const response = await fetch('/api/instagram/request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, params, httpMethod }),
+  })
+  const result = await response.json()
+  if (!response.ok) {
+    throw new Error(result.error || 'Instagram request failed')
+  }
+  return result.data as T
+}
 
 export function useInstagram() {
   const [connected, setConnected] = useState<boolean | null>(null)
@@ -59,11 +73,26 @@ export function useInstagram() {
   // Auto-check Instagram connection on mount
   const checkConnection = useCallback(async () => {
     try {
-      const status = await blink.connectors.status(INSTAGRAM_PROVIDER)
-      const isConnected = status.data.connected
+      const response = await fetch('/api/instagram/status', { cache: 'no-store' })
+      const status = await response.json()
+      if (!response.ok) throw new Error(status.error || 'Could not check Instagram connection')
+      const isConnected = Boolean(status.connected)
       setConnected(isConnected)
+      if (isConnected && status.profile) {
+        setProfile({
+          username: status.profile.username || '',
+          fullName: status.profile.name || '',
+          bio: status.profile.biography || '',
+          followersCount: status.profile.followers_count || 0,
+          followingCount: status.profile.follows_count || 0,
+          mediaCount: status.profile.media_count || 0,
+          profilePictureUrl: status.profile.profile_picture_url || '',
+          website: status.profile.website || '',
+        })
+      }
       return isConnected
-    } catch {
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not check Instagram connection')
       setConnected(false)
       return false
     }
@@ -82,12 +111,16 @@ export function useInstagram() {
     setLoading(true)
     setError(null)
     try {
-      const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-        method: '/me',
-        params: { fields: 'id,username,account_type,media_count,followers_count,follows_count,biography,profile_picture_url,website,name' },
-        http_method: 'GET',
-      })
-      const data = res.data
+      const data = await instagramRequest<{
+        username?: string
+        name?: string
+        biography?: string
+        followers_count?: number
+        follows_count?: number
+        media_count?: number
+        profile_picture_url?: string
+        website?: string
+      }>('/me', { fields: 'user_id,username,account_type,media_count' })
       setProfile({
         username: data.username || '',
         fullName: data.name || '',
@@ -107,15 +140,15 @@ export function useInstagram() {
 
   const fetchRecentMedia = useCallback(async () => {
     try {
-      const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-        method: '/me/media',
-        params: {
-          fields: 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count',
-          limit: '20',
-        },
-        http_method: 'GET',
+      const data = await instagramRequest<{ data?: any[] } | any[]>('/me/media', {
+        fields: 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count',
+        limit: '20',
       })
-      const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : []
+      const list = Array.isArray((data as { data?: any[] }).data)
+        ? (data as { data: any[] }).data
+        : Array.isArray(data)
+          ? data
+          : []
       setRecentMedia(
         list.map((m: any) => ({
           id: m.id,
@@ -135,15 +168,11 @@ export function useInstagram() {
 
   const fetchInsights = useCallback(async () => {
     try {
-      const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-        method: '/me/insights',
-        params: {
-          metric: 'impressions,reach,profile_views,accounts_engaged',
-          period: 'day',
-        },
-        http_method: 'GET',
+      const res = await instagramRequest<{ data?: any[] }>('/me/insights', {
+        metric: 'impressions,reach,profile_views,accounts_engaged',
+        period: 'day',
       })
-      const d = res.data?.data || []
+      const d = res.data || []
       const getVal = (name: string) => {
         const m = d.find((x: any) => x.name === name)
         return m?.values?.[0]?.value || 0
@@ -161,27 +190,25 @@ export function useInstagram() {
   }, [profile])
 
   const fetchComments = useCallback(async (): Promise<InstagramComment[]> => {
-    const mediaRes = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: '/me/media',
-      params: { fields: 'id', limit: '20' },
-      http_method: 'GET',
+    const mediaRes = await instagramRequest<{ data?: { id: string }[] } | { id: string }[]>('/me/media', {
+      fields: 'id',
+      limit: '20',
     })
-    const mediaList = Array.isArray(mediaRes.data?.data)
-      ? mediaRes.data.data
-      : Array.isArray(mediaRes.data)
-        ? mediaRes.data
+    const mediaList = Array.isArray((mediaRes as { data?: { id: string }[] }).data)
+      ? (mediaRes as { data: { id: string }[] }).data
+      : Array.isArray(mediaRes)
+        ? mediaRes
         : []
 
     const comments = await Promise.all(mediaList.map(async (media: { id: string }) => {
-      const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-        method: `/${media.id}/comments`,
-        params: { fields: 'id,text,username,timestamp', limit: '50' },
-        http_method: 'GET',
+      const res = await instagramRequest<{ data?: any[] } | any[]>(`/${media.id}/comments`, {
+        fields: 'id,text,username,timestamp',
+        limit: '50',
       })
-      const list = Array.isArray(res.data?.data)
-        ? res.data.data
-        : Array.isArray(res.data)
-          ? res.data
+      const list = Array.isArray((res as { data?: any[] }).data)
+        ? (res as { data: any[] }).data
+        : Array.isArray(res)
+          ? res
           : []
       return list.map((comment: any) => ({
         id: String(comment.id),
@@ -196,42 +223,30 @@ export function useInstagram() {
   }, [])
 
   const replyToComment = useCallback(async (commentId: string, message: string) => {
-    await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: `/${commentId}/replies`,
-      params: { message },
-      http_method: 'POST',
-    })
+    await instagramRequest(`/${commentId}/replies`, { message }, 'POST')
   }, [])
 
   const publishImage = useCallback(async (imageUrl: string, caption: string) => {
-    const container = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: '/me/media',
-      params: { image_url: imageUrl, caption },
-      http_method: 'POST',
-    })
-    const creationId = container.data?.id || container.data?.data?.id
+    const container = await instagramRequest<{ id?: string; data?: { id?: string } }>(
+      '/me/media',
+      { image_url: imageUrl, caption },
+      'POST'
+    )
+    const creationId = container.id || container.data?.id
     if (!creationId) throw new Error('Instagram did not return a media container')
 
-    return blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: '/me/media_publish',
-      params: { creation_id: creationId },
-      http_method: 'POST',
-    })
+    return instagramRequest('/me/media_publish', { creation_id: creationId }, 'POST')
   }, [])
 
   const fetchConversations = useCallback(async (): Promise<InstagramConversation[]> => {
-    const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: '/me/conversations',
-      params: {
-        platform: 'instagram',
-        fields: 'id,participants,messages',
-      },
-      http_method: 'GET',
+    const res = await instagramRequest<{ data?: any[] } | any[]>('/me/conversations', {
+      platform: 'instagram',
+      fields: 'id,participants,messages',
     })
-    const list = Array.isArray(res.data?.data)
-      ? res.data.data
-      : Array.isArray(res.data)
-        ? res.data
+    const list = Array.isArray((res as { data?: any[] }).data)
+      ? (res as { data: any[] }).data
+      : Array.isArray(res)
+        ? res
         : []
 
     return list.map((conversation: any) => {
@@ -252,14 +267,10 @@ export function useInstagram() {
   }, [])
 
   const sendDirectMessage = useCallback(async (recipientId: string, message: string) => {
-    await blink.connectors.execute(INSTAGRAM_PROVIDER, {
-      method: '/me/messages',
-      params: {
-        recipient: { id: recipientId },
-        message: { text: message },
-      },
-      http_method: 'POST',
-    })
+    await instagramRequest('/me/messages', {
+      recipient: { id: recipientId },
+      message: { text: message },
+    }, 'POST')
   }, [])
 
   return {
