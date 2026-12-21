@@ -37,6 +37,7 @@ function blinkEnsureRootCss() {
 }
 
 export default defineConfig({
+  base: '/instagenius-ai-managerm/',
   plugins: [
     blinkEnsureRootCss(),
     // Tailwind v4 via the official Vite plugin. Handles `@import "tailwindcss"`
