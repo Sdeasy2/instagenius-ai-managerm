@@ -1,11 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { blink } from '@/blink/client'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Sparkles, Copy, RefreshCw, Hash } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
+import { useAuth } from '@/hooks/useAuth'
+import { useInstagram } from '@/hooks/useInstagram'
+import type { PostsRow } from '@/lib/db-types'
+import { extractGeneratedContent, isPostDue } from '@/lib/content'
 
 const SYSTEM_PROMPT = `You are a professional Instagram social media strategist and content creator.
 
@@ -24,10 +28,55 @@ Format your response as JSON:
 Captions should feel authentic and match the brand voice. Use line breaks strategically.`
 
 function ContentStudioPage() {
+  const { user } = useAuth()
+  const { connected, publishImage } = useInstagram()
   const [topic, setTopic] = useState('')
   const [vibe, setVibe] = useState('professional')
+  const [imageUrl, setImageUrl] = useState('')
+  const [scheduledFor, setScheduledFor] = useState('')
   const [generating, setGenerating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [result, setResult] = useState<{ caption: string; hashtags: string[]; variations: string[] } | null>(null)
+
+  useEffect(() => {
+    if (!user || !connected) return
+
+    let cancelled = false
+    const processDuePosts = async () => {
+      try {
+        const scheduledPosts = await blink.db.table<PostsRow>('posts').list({
+          where: { userId: user.id, status: 'scheduled' },
+          orderBy: { scheduledFor: 'asc' },
+          limit: 50,
+        })
+        for (const post of scheduledPosts) {
+          if (cancelled || !isPostDue(post.scheduledFor)) continue
+          if (!post.imageUrl) {
+            await blink.db.table<PostsRow>('posts').update(post.id, {
+              status: 'failed',
+            })
+            continue
+          }
+          await publishImage(post.imageUrl, post.caption)
+          await blink.db.table<PostsRow>('posts').update(post.id, {
+            status: 'published',
+            scheduledFor: null,
+          })
+          toast.success('Scheduled post published')
+        }
+      } catch (error: any) {
+        toast.error(error?.message || 'Could not process scheduled posts')
+      }
+    }
+
+    void processDuePosts()
+    const timer = window.setInterval(() => void processDuePosts(), 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [connected, publishImage, user])
 
   const generateContent = async () => {
     if (!topic.trim()) {
@@ -44,7 +93,7 @@ function ContentStudioPage() {
         ],
         maxTokens: 800,
       })
-      const parsed = JSON.parse(text)
+      const parsed = extractGeneratedContent(text)
       setResult(parsed)
       toast.success('Content generated!')
     } catch (error: any) {
@@ -57,6 +106,63 @@ function ContentStudioPage() {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text)
     toast.success('Copied!')
+  }
+
+  const savePost = async (status: 'draft' | 'scheduled') => {
+    if (!result || !user) return
+    if (status === 'scheduled' && (!scheduledFor || new Date(scheduledFor).getTime() <= Date.now())) {
+      toast.error('Choose a future scheduled date')
+      return
+    }
+    setSaving(true)
+    try {
+      await blink.db.table<PostsRow>('posts').create({
+        userId: user.id,
+        caption: `${result.caption}\n\n${result.hashtags.join(' ')}`,
+        hashtags: result.hashtags.join(' '),
+        imageUrl: imageUrl.trim() || null,
+        imagePrompt: topic,
+        status,
+        scheduledFor: status === 'scheduled' ? new Date(scheduledFor).toISOString() : null,
+      })
+      toast.success(status === 'scheduled' ? 'Post scheduled' : 'Draft saved')
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not save the post')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const publishNow = async () => {
+    if (!result) return
+    if (!connected) {
+      toast.error('Connect Instagram before publishing')
+      return
+    }
+    if (!imageUrl.trim()) {
+      toast.error('Add a public image URL to publish')
+      return
+    }
+    setPublishing(true)
+    try {
+      await publishImage(imageUrl.trim(), `${result.caption}\n\n${result.hashtags.join(' ')}`)
+      if (user) {
+        await blink.db.table<PostsRow>('posts').create({
+          userId: user.id,
+          caption: `${result.caption}\n\n${result.hashtags.join(' ')}`,
+          hashtags: result.hashtags.join(' '),
+          imageUrl: imageUrl.trim(),
+          imagePrompt: topic,
+          status: 'published',
+          scheduledFor: null,
+        })
+      }
+      toast.success('Published on Instagram')
+    } catch (error: any) {
+      toast.error(error?.message || 'Instagram publishing failed')
+    } finally {
+      setPublishing(false)
+    }
   }
 
   const vibeOptions = [
@@ -90,6 +196,27 @@ function ContentStudioPage() {
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="e.g., New product launch, behind the scenes, customer testimonial..."
                 className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring/30 resize-none h-24 transition-all"
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-2 block">Public image URL</label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-ring/30"
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-2 block">Schedule for</label>
+              <input
+                type="datetime-local"
+                value={scheduledFor}
+                onChange={(e) => setScheduledFor(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring/30"
               />
             </div>
 
@@ -225,6 +352,34 @@ function ContentStudioPage() {
                       </button>
                     </div>
                   ))}
+                </CardContent>
+              </Card>
+
+              <Card className="shadow-sm">
+                <CardContent className="flex flex-col sm:flex-row gap-2 pt-6">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    disabled={saving}
+                    onClick={() => savePost('draft')}
+                  >
+                    Save draft
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    disabled={saving}
+                    onClick={() => savePost('scheduled')}
+                  >
+                    Save schedule
+                  </Button>
+                  <Button
+                    className="flex-1"
+                    disabled={publishing}
+                    onClick={publishNow}
+                  >
+                    {publishing ? 'Publishing...' : 'Publish now'}
+                  </Button>
                 </CardContent>
               </Card>
             </motion.div>

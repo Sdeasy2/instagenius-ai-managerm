@@ -31,6 +31,21 @@ export interface InstagramInsights {
   profileViews: number
 }
 
+export interface InstagramComment {
+  id: string
+  text: string
+  username: string
+  timestamp: string
+  mediaId: string
+}
+
+export interface InstagramConversation {
+  id: string
+  recipientId: string
+  name: string
+  lastMessage: string
+}
+
 const INSTAGRAM_PROVIDER = 'composio_instagram' as any
 
 export function useInstagram() {
@@ -145,6 +160,108 @@ export function useInstagram() {
     }
   }, [profile])
 
+  const fetchComments = useCallback(async (): Promise<InstagramComment[]> => {
+    const mediaRes = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: '/me/media',
+      params: { fields: 'id', limit: '20' },
+      http_method: 'GET',
+    })
+    const mediaList = Array.isArray(mediaRes.data?.data)
+      ? mediaRes.data.data
+      : Array.isArray(mediaRes.data)
+        ? mediaRes.data
+        : []
+
+    const comments = await Promise.all(mediaList.map(async (media: { id: string }) => {
+      const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+        method: `/${media.id}/comments`,
+        params: { fields: 'id,text,username,timestamp', limit: '50' },
+        http_method: 'GET',
+      })
+      const list = Array.isArray(res.data?.data)
+        ? res.data.data
+        : Array.isArray(res.data)
+          ? res.data
+          : []
+      return list.map((comment: any) => ({
+        id: String(comment.id),
+        text: String(comment.text || ''),
+        username: String(comment.username || ''),
+        timestamp: String(comment.timestamp || ''),
+        mediaId: media.id,
+      }))
+    }))
+
+    return comments.flat().sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+  }, [])
+
+  const replyToComment = useCallback(async (commentId: string, message: string) => {
+    await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: `/${commentId}/replies`,
+      params: { message },
+      http_method: 'POST',
+    })
+  }, [])
+
+  const publishImage = useCallback(async (imageUrl: string, caption: string) => {
+    const container = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: '/me/media',
+      params: { image_url: imageUrl, caption },
+      http_method: 'POST',
+    })
+    const creationId = container.data?.id || container.data?.data?.id
+    if (!creationId) throw new Error('Instagram did not return a media container')
+
+    return blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: '/me/media_publish',
+      params: { creation_id: creationId },
+      http_method: 'POST',
+    })
+  }, [])
+
+  const fetchConversations = useCallback(async (): Promise<InstagramConversation[]> => {
+    const res = await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: '/me/conversations',
+      params: {
+        platform: 'instagram',
+        fields: 'id,participants,messages',
+      },
+      http_method: 'GET',
+    })
+    const list = Array.isArray(res.data?.data)
+      ? res.data.data
+      : Array.isArray(res.data)
+        ? res.data
+        : []
+
+    return list.map((conversation: any) => {
+      const participants = Array.isArray(conversation.participants?.data)
+        ? conversation.participants.data
+        : []
+      const messages = Array.isArray(conversation.messages?.data)
+        ? conversation.messages.data
+        : []
+      const lastMessage = messages[0]?.message || ''
+      return {
+        id: String(conversation.id),
+        recipientId: String(participants[0]?.id || conversation.id),
+        name: participants.map((participant: any) => participant.username || participant.name).filter(Boolean).join(', ') || 'Instagram user',
+        lastMessage: String(lastMessage),
+      }
+    })
+  }, [])
+
+  const sendDirectMessage = useCallback(async (recipientId: string, message: string) => {
+    await blink.connectors.execute(INSTAGRAM_PROVIDER, {
+      method: '/me/messages',
+      params: {
+        recipient: { id: recipientId },
+        message: { text: message },
+      },
+      http_method: 'POST',
+    })
+  }, [])
+
   return {
     connected,
     profile,
@@ -156,5 +273,10 @@ export function useInstagram() {
     fetchProfile,
     fetchRecentMedia,
     fetchInsights,
+    fetchComments,
+    replyToComment,
+    publishImage,
+    fetchConversations,
+    sendDirectMessage,
   }
 }

@@ -54,6 +54,28 @@ function AnalyticsPage() {
 
   const showReal = connected && profile
 
+  if (!showReal) {
+    return (
+      <div className="space-y-8 max-w-6xl">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          <p className="text-muted-foreground mt-1">
+            Connect your Instagram account to view real performance and audience insights.
+          </p>
+        </div>
+        <Card className="shadow-sm border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+            <Camera className="h-12 w-12 text-muted-foreground/30 mb-4" />
+            <p className="text-muted-foreground text-sm">Live analytics unavailable</p>
+            <p className="text-muted-foreground/60 text-xs mt-1">
+              No sample metrics are shown because they may be mistaken for account data.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   const totalLikes = recentMedia.reduce((sum, m) => sum + (m.likeCount || 0), 0)
   const totalComments = recentMedia.reduce((sum, m) => sum + (m.commentsCount || 0), 0)
   const engRate = totalLikes > 0 && profile ? ((totalLikes / (profile.followersCount || 1)) * 100).toFixed(1) + '%' : '—'

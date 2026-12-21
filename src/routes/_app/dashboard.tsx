@@ -6,19 +6,6 @@ import { motion } from 'framer-motion'
 import { useInstagram } from '@/hooks/useInstagram'
 import { useEffect } from 'react'
 
-const FALLBACK_STATS = [
-  { label: 'Followers', value: '12.8K', change: '+2.4%', up: true, icon: Users },
-  { label: 'Impressions', value: '48.2K', change: '+12.1%', up: true, icon: Eye },
-  { label: 'Engagement Rate', value: '4.8%', change: '-0.3%', up: false, icon: TrendingUp },
-  { label: 'Posts This Month', value: '14', change: '+3', up: true, icon: Sparkles },
-]
-
-const FALLBACK_POSTS = [
-  { id: '1', caption: 'Morning coffee vibes ☕️ Embracing the slow moments...', status: 'published', likes: 342, comments: 28, image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400&h=400&fit=crop' },
-  { id: '2', caption: 'Golden hour at the office. Building the future one line at a time.', status: 'published', likes: 891, comments: 64, image: 'https://images.unsplash.com/photo-1495954222046-2c427ecb546d?w=400&h=400&fit=crop' },
-  { id: '3', caption: 'New product launch coming next week! Stay tuned 🔥', status: 'scheduled', likes: 0, comments: 0, image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400&h=400&fit=crop' },
-]
-
 function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
@@ -49,7 +36,12 @@ function DashboardPage() {
         { label: 'Posts', value: formatCount(profile!.mediaCount), change: 'Live', up: true, icon: TrendingUp },
         { label: 'Media', value: formatCount(profile!.mediaCount), change: 'Total', up: true, icon: Sparkles },
       ]
-    : FALLBACK_STATS
+    : [
+        { label: 'Followers', value: '—', change: 'Not connected', up: false, icon: Users },
+        { label: 'Following', value: '—', change: 'Not connected', up: false, icon: Eye },
+        { label: 'Posts', value: '—', change: 'Not connected', up: false, icon: TrendingUp },
+        { label: 'Media', value: '—', change: 'Not connected', up: false, icon: Sparkles },
+      ]
 
   const posts = recentMedia.length > 0
     ? recentMedia.slice(0, 10).map((m) => ({
@@ -61,7 +53,7 @@ function DashboardPage() {
         image: m.mediaUrl,
         permalink: m.permalink,
       }))
-    : FALLBACK_POSTS
+    : []
 
   return (
     <div className="space-y-8 max-w-6xl">
@@ -130,6 +122,13 @@ function DashboardPage() {
           )}
         </div>
         <div className="space-y-3">
+          {posts.length === 0 && (
+            <Card className="shadow-sm border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                Connect Instagram to see your recent posts and live metrics.
+              </CardContent>
+            </Card>
+          )}
           {posts.map((post, i) => (
             <motion.div
               key={post.id}
